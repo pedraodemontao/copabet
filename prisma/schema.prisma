@@ -1,0 +1,348 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// USERS & AUTH
+// ==========================================
+
+model User {
+  id              String    @id @default(uuid())
+  name            String
+  email           String    @unique
+  avatarUrl       String?   @map("avatar_url")
+  plan            Plan      @default(FREE)
+  planExpiresAt   DateTime? @map("plan_expires_at")
+  riskProfile     RiskProfile @default(MODERATE) @map("risk_profile")
+  experienceLevel ExperienceLevel @default(BEGINNER) @map("experience_level")
+  favoriteTeam    String?   @map("favorite_team")
+  referralCode    String    @unique @default(uuid()) @map("referral_code")
+  referredBy      String?   @map("referred_by")
+  trialUsed       Boolean   @default(false) @map("trial_used")
+  streakCount     Int       @default(0) @map("streak_count")
+  supabaseId      String    @unique @map("supabase_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  bets            Bet[]
+  multipleBets    MultipleBet[]
+  ranking         Ranking?
+  challenges      Challenge[]
+  referralsMade   Referral[]    @relation("Referrer")
+  referralsUsed   Referral[]    @relation("Referred")
+  chatMessages    AiChatMessage[]
+  pollVotes       PollVote[]
+
+  @@map("users")
+}
+
+enum Plan {
+  FREE
+  PRO_MONTHLY
+  PRO_SEASON
+}
+
+enum RiskProfile {
+  CONSERVATIVE
+  MODERATE
+  AGGRESSIVE
+}
+
+enum ExperienceLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+// ==========================================
+// LEAGUES & COMPETITIONS
+// ==========================================
+
+model League {
+  id              String   @id @default(uuid())
+  apiFootballId   Int      @unique @map("api_football_id")
+  name            String
+  slug            String   @unique
+  country         String
+  logo            String?
+  season          Int
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  matches         Match[]
+
+  @@map("leagues")
+}
+
+// ==========================================
+// MATCHES & LIVE DATA
+// ==========================================
+
+model Match {
+  id              String      @id @default(uuid())
+  apiFootballId   Int         @unique @map("api_football_id")
+  leagueId        String      @map("league_id")
+  round           Int
+  season          Int
+  teamA           String      @map("team_a")
+  teamACode       String      @map("team_a_code") @db.VarChar(5)
+  teamALogo       String?     @map("team_a_logo")
+  teamB           String      @map("team_b")
+  teamBCode       String      @map("team_b_code") @db.VarChar(5)
+  teamBLogo       String?     @map("team_b_logo")
+  date            DateTime
+  venue           String?
+  status          MatchStatus @default(SCHEDULED)
+  minute          Int?
+  scoreA          Int?        @map("score_a")
+  scoreB          Int?        @map("score_b")
+  isClassico      Boolean     @default(false) @map("is_classico")
+  statsJson       Json?       @map("stats_json")
+  oddsJson        Json?       @map("odds_json")
+  eventsJson      Json?       @map("events_json")
+  h2hJson         Json?       @map("h2h_json")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  league           League     @relation(fields: [leagueId], references: [id])
+  bets             Bet[]
+  multipleBetItems MultipleBetItem[]
+  chatMessages     AiChatMessage[]
+  contentAnalyses  ContentAnalysis[]
+  polls            Poll[]
+
+  @@map("matches")
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  HALFTIME
+  FINISHED
+  POSTPONED
+  CANCELLED
+}
+
+// ==========================================
+// BETS (SINGLE)
+// ==========================================
+
+model Bet {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  matchId         String    @map("match_id")
+  pick            String
+  market          String
+  odds            Decimal   @db.Decimal(6, 2)
+  stake           Decimal   @db.Decimal(10, 2)
+  confidence      Int       @db.SmallInt
+  reasoning       String?
+  altPick         String?   @map("alt_pick")
+  altOdds         Decimal?  @map("alt_odds") @db.Decimal(6, 2)
+  status          BetStatus @default(PENDING)
+  profit          Decimal?  @db.Decimal(10, 2)
+  isClassico      Boolean   @default(false) @map("is_classico")
+  rankingProfit   Decimal?  @map("ranking_profit") @db.Decimal(10, 2)
+  source          BetSource @default(AI)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  resolvedAt      DateTime? @map("resolved_at")
+
+  user            User      @relation(fields: [userId], references: [id])
+  match           Match     @relation(fields: [matchId], references: [id])
+
+  @@map("bets")
+}
+
+enum BetStatus {
+  PENDING
+  GREEN
+  RED
+  VOID
+}
+
+enum BetSource {
+  AI
+  MANUAL
+}
+
+// ==========================================
+// BETS (MULTIPLE / ACUMULADAS)
+// ==========================================
+
+model MultipleBet {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  tier            MultipleTier
+  combinedOdds    Decimal   @map("combined_odds") @db.Decimal(8, 2)
+  confidence      Int       @db.SmallInt
+  stake           Decimal   @db.Decimal(10, 2)
+  status          BetStatus @default(PENDING)
+  profit          Decimal?  @db.Decimal(10, 2)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  resolvedAt      DateTime? @map("resolved_at")
+
+  user            User      @relation(fields: [userId], references: [id])
+  items           MultipleBetItem[]
+
+  @@map("multiple_bets")
+}
+
+enum MultipleTier {
+  SAFE
+  MODERATE
+  AGGRESSIVE
+}
+
+model MultipleBetItem {
+  id              String    @id @default(uuid())
+  multipleBetId   String    @map("multiple_bet_id")
+  matchId         String    @map("match_id")
+  pick            String
+  market          String
+  odds            Decimal   @db.Decimal(6, 2)
+  status          BetStatus @default(PENDING)
+
+  multipleBet     MultipleBet @relation(fields: [multipleBetId], references: [id])
+  match           Match       @relation(fields: [matchId], references: [id])
+
+  @@map("multiple_bet_items")
+}
+
+// ==========================================
+// RANKINGS
+// ==========================================
+
+model Ranking {
+  id              String   @id @default(uuid())
+  userId          String   @unique @map("user_id")
+  weeklyProfit    Decimal  @default(0) @map("weekly_profit") @db.Decimal(10, 2)
+  totalProfit     Decimal  @default(0) @map("total_profit") @db.Decimal(10, 2)
+  weeklyGreens    Int      @default(0) @map("weekly_greens")
+  weeklyReds      Int      @default(0) @map("weekly_reds")
+  totalGreens     Int      @default(0) @map("total_greens")
+  totalReds       Int      @default(0) @map("total_reds")
+  weeklyRank      Int?     @map("weekly_rank")
+  globalRank      Int?     @map("global_rank")
+  roiPercentage   Decimal? @map("roi_percentage") @db.Decimal(6, 2)
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@map("rankings")
+}
+
+// ==========================================
+// CHALLENGES & GAMIFICATION
+// ==========================================
+
+model Challenge {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  challengeType   String   @map("challenge_type")
+  title           String
+  description     String
+  rewardAmount    Decimal  @map("reward_amount") @db.Decimal(10, 2)
+  target          Int
+  progress        Int      @default(0)
+  completed       Boolean  @default(false)
+  date            DateTime @db.Date
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@map("challenges")
+}
+
+// ==========================================
+// REFERRALS
+// ==========================================
+
+model Referral {
+  id              String   @id @default(uuid())
+  referrerId      String   @map("referrer_id")
+  referredUserId  String   @map("referred_user_id")
+  rewardDays      Int      @default(7) @map("reward_days")
+  rewarded        Boolean  @default(false)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  referrer        User     @relation("Referrer", fields: [referrerId], references: [id])
+  referred        User     @relation("Referred", fields: [referredUserId], references: [id])
+
+  @@map("referrals")
+}
+
+// ==========================================
+// AI CHAT
+// ==========================================
+
+model AiChatMessage {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  matchId         String   @map("match_id")
+  role            ChatRole
+  content         String
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  user            User     @relation(fields: [userId], references: [id])
+  match           Match    @relation(fields: [matchId], references: [id])
+
+  @@map("ai_chat_messages")
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
+// ==========================================
+// CONTENT (ANALYSES & POLLS)
+// ==========================================
+
+model ContentAnalysis {
+  id              String   @id @default(uuid())
+  matchId         String   @map("match_id")
+  title           String
+  body            String
+  pickSummary     String   @map("pick_summary")
+  odds            Decimal  @db.Decimal(6, 2)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  match           Match    @relation(fields: [matchId], references: [id])
+
+  @@map("content_analyses")
+}
+
+model Poll {
+  id              String   @id @default(uuid())
+  matchId         String   @map("match_id")
+  question        String
+  options         Json
+  createdAt       DateTime @default(now()) @map("created_at")
+  closesAt        DateTime @map("closes_at")
+
+  match           Match    @relation(fields: [matchId], references: [id])
+  votes           PollVote[]
+
+  @@map("polls")
+}
+
+model PollVote {
+  id              String   @id @default(uuid())
+  pollId          String   @map("poll_id")
+  userId          String   @map("user_id")
+  optionIndex     Int      @map("option_index")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  poll            Poll     @relation(fields: [pollId], references: [id])
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@unique([pollId, userId])
+
+  @@map("poll_votes")
+}
