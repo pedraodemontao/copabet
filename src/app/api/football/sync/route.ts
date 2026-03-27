@@ -3,20 +3,22 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
   getFixturesByLeague,
   ACTIVE_LEAGUES,
-  mapApiStatus,
+  CURRENT_SEASONS,
+  mapStateToStatus,
+  extractCurrentScore,
+  extractTeams,
   parseRound,
   isClassico,
   teamCode,
-  type ApiFixture,
-} from "@/lib/api-football";
+  type SmFixture,
+} from "@/lib/sportmonks";
 import { resolveBetsForMatch } from "@/lib/resolve-bets";
 
 // Sync all fixtures for active leagues
-// Uses 1 request per league = 4 requests total
-// Should be called once or twice per day max (100 req/day limit)
+// Uses paginated requests per league
 export async function POST(request: NextRequest) {
   const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.API_FOOTBALL_KEY}`) {
+  if (authHeader !== `Bearer ${process.env.SPORTMONKS_API_TOKEN}`) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -45,15 +47,22 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      const data = await getFixturesByLeague(leagueId, league.season);
+      const seasonId = CURRENT_SEASONS[leagueId];
+      if (!seasonId) {
+        errors.push(`No season configured for league ${leagueId}`);
+        results.push({ league: leagueId, synced: 0, errors });
+        continue;
+      }
 
-      for (const fixture of data.response) {
+      const fixtures = await getFixturesByLeague(leagueId, seasonId);
+
+      for (const fixture of fixtures) {
         try {
           await upsertMatch(fixture, league.id);
           synced++;
         } catch (e) {
           errors.push(
-            `Fixture ${fixture.fixture.id}: ${e instanceof Error ? e.message : "unknown"}`
+            `Fixture ${fixture.id}: ${e instanceof Error ? e.message : "unknown"}`
           );
         }
       }
@@ -71,27 +80,37 @@ export async function POST(request: NextRequest) {
   });
 }
 
-async function upsertMatch(fixture: ApiFixture, leagueId: string) {
-  const { fixture: f, teams, goals, league: lg } = fixture;
+async function upsertMatch(fixture: SmFixture, leagueId: string) {
+  const { home, away } = extractTeams(fixture.participants);
+  const score = extractCurrentScore(fixture.scores);
+  const status = mapStateToStatus(fixture.state_id);
+
+  if (!home || !away) {
+    throw new Error("Missing home or away participant");
+  }
+
+  const roundName = fixture.round?.name;
 
   const data = {
-    api_football_id: f.id,
+    api_football_id: fixture.id,
     league_id: leagueId,
-    round: parseRound(lg.round),
-    season: lg.season,
-    team_a: teams.home.name,
-    team_a_code: teamCode(teams.home.name),
-    team_a_logo: teams.home.logo,
-    team_b: teams.away.name,
-    team_b_code: teamCode(teams.away.name),
-    team_b_logo: teams.away.logo,
-    date: new Date(f.date).toISOString(),
-    venue: f.venue.name,
-    status: mapApiStatus(f.status.short),
-    minute: f.status.elapsed,
-    score_a: goals.home,
-    score_b: goals.away,
-    is_classico: isClassico(teams.home.name, teams.away.name),
+    round: parseRound(roundName),
+    season: fixture.season_id,
+    team_a: home.name,
+    team_a_code: home.short_code || teamCode(home.name),
+    team_a_logo: home.image_path,
+    team_b: away.name,
+    team_b_code: away.short_code || teamCode(away.name),
+    team_b_logo: away.image_path,
+    date: fixture.starting_at
+      ? new Date(fixture.starting_at + "Z").toISOString()
+      : new Date().toISOString(),
+    venue: fixture.venue?.name || null,
+    status,
+    minute: null as number | null,
+    score_a: score.home,
+    score_b: score.away,
+    is_classico: isClassico(home.name, away.name),
     updated_at: new Date().toISOString(),
   };
 

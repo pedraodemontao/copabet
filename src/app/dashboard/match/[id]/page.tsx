@@ -38,17 +38,23 @@ export default function MatchDetailPage() {
 
   const isLive = match.status === "LIVE" || match.status === "HALFTIME";
 
-  const getStat = (teamIdx: number, type: string): number => {
-    if (!match.stats_json || !match.stats_json[teamIdx]) return 0;
-    const teamStats = match.stats_json[teamIdx].statistics;
-    const stat = teamStats?.find((s: any) => s.type === type);
-    if (!stat || stat.value === null) return 0;
-    
-    const val = stat.value;
-    if (typeof val === 'string' && val.includes('%')) {
-      return parseInt(val.replace('%', ''), 10);
-    }
-    return typeof val === 'number' ? val : parseInt(String(val), 10) || 0;
+  // SportMonks stat type IDs
+  const ST = {
+    BALL_POSSESSION: 45, SHOTS_TOTAL: 42, SHOTS_ON_TARGET: 86,
+    SHOTS_OFF_TARGET: 41, CORNERS: 34, FOULS: 56, OFFSIDES: 51,
+    YELLOW_CARDS: 84, RED_CARDS: 83, SAVES: 57, ATTACKS: 43,
+    DANGEROUS_ATTACKS: 44, PASSES: 80, SUCCESSFUL_PASSES_PCT: 82,
+  };
+
+  // Get stat by location ("home"|"away") and type_id
+  const getStat = (location: "home" | "away", typeId: number): number => {
+    if (!match.stats_json || !Array.isArray(match.stats_json)) return 0;
+    const stat = match.stats_json.find(
+      (s: any) => s.type_id === typeId && s.location === location
+    );
+    if (!stat || !stat.data || stat.data.value === null) return 0;
+    const val = stat.data.value;
+    return typeof val === "number" ? val : parseFloat(String(val)) || 0;
   };
 
   return (
@@ -144,10 +150,10 @@ export default function MatchDetailPage() {
                      <div className="space-y-4">
                         <p>
                            <span className="text-primary font-black">ANÁLISE DE CAMPO:</span> {
-                              getStat(0, 'Ball Possession') > 60 
-                              ? `Domínio absoluto de ${match.team_a}. Com ${getStat(0, 'Ball Possession')}% de posse, o time controla o ritmo e empurra ${match.team_b} para o campo de defesa.`
-                              : getStat(0, 'Total Shots') > 10
-                              ? `Volume ofensivo intenso de ${match.team_a}. Já são ${getStat(0, 'Total Shots')} finalizações, indicando uma probabilidade iminente de mudança no placar.`
+                              getStat("home", ST.BALL_POSSESSION) > 60
+                              ? `Domínio absoluto de ${match.team_a}. Com ${getStat("home", ST.BALL_POSSESSION)}% de posse, o time controla o ritmo e empurra ${match.team_b} para o campo de defesa.`
+                              : getStat("home", ST.SHOTS_TOTAL) > 10
+                              ? `Volume ofensivo intenso de ${match.team_a}. Já são ${getStat("home", ST.SHOTS_TOTAL)} finalizações, indicando uma probabilidade iminente de mudança no placar.`
                               : `Batalha tática no meio de campo. Ambas as equipes buscam brechas na transição defensiva, com foco em posse de bola e passes curtos.`
                            }
                         </p>
@@ -155,9 +161,9 @@ export default function MatchDetailPage() {
                      <div className="space-y-4">
                         <p>
                            <span className="text-secondary font-black">PADRÃO DETECTADO:</span> {
-                              (getStat(0, 'Corner Kicks') + getStat(1, 'Corner Kicks')) > 8
-                              ? `Padrão alto de escanteios detectado (${getStat(0, 'Corner Kicks') + getStat(1, 'Corner Kicks')}). O jogo está explorando muito as alas, ideal para estratégias de cantos.`
-                              : getStat(0, 'Dangerous Attacks') > getStat(1, 'Dangerous Attacks') * 1.5
+                              (getStat("home", ST.CORNERS) + getStat("away", ST.CORNERS)) > 8
+                              ? `Padrão alto de escanteios detectado (${getStat("home", ST.CORNERS) + getStat("away", ST.CORNERS)}). O jogo está explorando muito as alas, ideal para estratégias de cantos.`
+                              : getStat("home", ST.DANGEROUS_ATTACKS) > getStat("away", ST.DANGEROUS_ATTACKS) * 1.5
                               ? `Desequilíbrio em ataques perigosos. ${match.team_a} produz volume superior de perigo real, sugerindo uma pressão sustentada.`
                               : `O jogo apresenta uma tendência de equilíbrio defensivo. A IA sugere cautela em entradas de Over, focando em padrões de contra-ataque.`
                            }
@@ -166,10 +172,10 @@ export default function MatchDetailPage() {
                   </div>
 
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-                     <MiniMetric label="CHANCE GOL" val={`${Math.min(95, 50 + getStat(0, 'Shots on Goal') * 5)}%`} color="text-primary" />
-                     <MiniMetric label="INTENSIDADE" val={getStat(0, 'Dangerous Attacks') > 40 ? "EXTREMA" : "ALTA"} color="text-secondary" />
-                     <MiniMetric label="POSSE REAL" val={`${getStat(0, 'Ball Possession')}%`} color="text-white" />
-                     <MiniMetric label="SCORE IA" val={(6.5 + (getStat(0, 'Shots on Goal') * 0.5)).toFixed(1)} color="text-primary" />
+                     <MiniMetric label="CHANCE GOL" val={`${Math.min(95, 50 + getStat("home", ST.SHOTS_ON_TARGET) * 5)}%`} color="text-primary" />
+                     <MiniMetric label="INTENSIDADE" val={getStat("home", ST.DANGEROUS_ATTACKS) > 40 ? "EXTREMA" : "ALTA"} color="text-secondary" />
+                     <MiniMetric label="POSSE REAL" val={`${getStat("home", ST.BALL_POSSESSION)}%`} color="text-white" />
+                     <MiniMetric label="SCORE IA" val={(6.5 + (getStat("home", ST.SHOTS_ON_TARGET) * 0.5)).toFixed(1)} color="text-primary" />
                   </div>
                </div>
             </div>
@@ -187,19 +193,19 @@ export default function MatchDetailPage() {
                </div>
 
                <div className="space-y-10">
-                  <StatProgress label="ATAQUES PERIGOSOS" valA={getStat(0, 'Dangerous Attacks')} valB={getStat(1, 'Dangerous Attacks')} />
-                  <StatProgress label="POSSE POSITIVA" valA={getStat(0, 'Ball Possession')} valB={getStat(1, 'Ball Possession')} unit="%" />
-                  <StatProgress label="RELAÇÃO CHUTES" valA={getStat(0, 'Total Shots')} valB={getStat(1, 'Total Shots')} />
-                  <StatProgress label="ESCANTEIOS" valA={getStat(0, 'Corner Kicks')} valB={getStat(1, 'Corner Kicks')} />
-                  <StatProgress label="RELAÇÃO CARTÕES" valA={getStat(0, 'Yellow Cards') + getStat(0, 'Red Cards')} valB={getStat(1, 'Yellow Cards') + getStat(1, 'Red Cards')} />
-                  <StatProgress label="PRECISÃO PASSES" valA={getStat(0, 'Passes %')} valB={getStat(1, 'Passes %')} unit="%" />
+                  <StatProgress label="ATAQUES PERIGOSOS" valA={getStat("home", ST.DANGEROUS_ATTACKS)} valB={getStat("away", ST.DANGEROUS_ATTACKS)} />
+                  <StatProgress label="POSSE POSITIVA" valA={getStat("home", ST.BALL_POSSESSION)} valB={getStat("away", ST.BALL_POSSESSION)} unit="%" />
+                  <StatProgress label="RELAÇÃO CHUTES" valA={getStat("home", ST.SHOTS_TOTAL)} valB={getStat("away", ST.SHOTS_TOTAL)} />
+                  <StatProgress label="ESCANTEIOS" valA={getStat("home", ST.CORNERS)} valB={getStat("away", ST.CORNERS)} />
+                  <StatProgress label="RELAÇÃO CARTÕES" valA={getStat("home", ST.YELLOW_CARDS) + getStat("home", ST.RED_CARDS)} valB={getStat("away", ST.YELLOW_CARDS) + getStat("away", ST.RED_CARDS)} />
+                  <StatProgress label="PRECISÃO PASSES" valA={getStat("home", ST.SUCCESSFUL_PASSES_PCT)} valB={getStat("away", ST.SUCCESSFUL_PASSES_PCT)} unit="%" />
                </div>
 
                <div className="pt-10 border-t border-white/5">
                   <p className="text-[8px] font-black uppercase tracking-[0.2em] text-white/20 mb-6 text-center">TENDÊNCIA DA PARTIDA</p>
                   <div className="flex h-12 w-full bg-white/5 rounded-2xl overflow-hidden p-1">
-                     <div className="h-full bg-primary rounded-xl flex items-center justify-center text-[10px] font-black text-black" style={{ width: `${getStat(0, 'Ball Possession')}%` }}>{getStat(0, 'Ball Possession')}% {match.team_a_code}</div>
-                     <div className="flex-1 flex items-center justify-center text-[10px] font-black text-white/40">{getStat(1, 'Ball Possession')}% {match.team_b_code}</div>
+                     <div className="h-full bg-primary rounded-xl flex items-center justify-center text-[10px] font-black text-black" style={{ width: `${getStat("home", ST.BALL_POSSESSION)}%` }}>{getStat("home", ST.BALL_POSSESSION)}% {match.team_a_code}</div>
+                     <div className="flex-1 flex items-center justify-center text-[10px] font-black text-white/40">{getStat("away", ST.BALL_POSSESSION)}% {match.team_b_code}</div>
                   </div>
                </div>
             </div>

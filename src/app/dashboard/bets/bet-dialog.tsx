@@ -57,7 +57,7 @@ export function BetDialog() {
   };
 
   const handleSubmit = async () => {
-    if (!selectedMatch || !market || !pick || !odds || !stake) {
+    if (!selectedMatch || !market || !pick) {
       setError("Por favor, preencha todos os campos obrigatórios.");
       return;
     }
@@ -69,8 +69,8 @@ export function BetDialog() {
       matchId: selectedMatch.id,
       market,
       pick,
-      odds: parseFloat(odds),
-      stake: parseFloat(stake)
+      odds: 1, // Fixado pois não usamos mais odds
+      stake: 1 // Fixado pois não é uma casa de apostas
     });
 
     setLoading(false);
@@ -204,37 +204,9 @@ export function BetDialog() {
                                    className="h-14 bg-white/5 border-white/5 pl-12 rounded-2xl text-xs font-bold"
                                 />
                              </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-4">
-                             <div className="space-y-2">
-                                <Label className="text-[9px] font-black uppercase tracking-[0.2em] text-white/40 ml-1">ODDS</Label>
-                                <div className="relative">
-                                   <Target className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20" size={16} />
-                                   <Input 
-                                      type="number" 
-                                      step="0.01" 
-                                      placeholder="1.95" 
-                                      value={odds}
-                                      onChange={(e) => setOdds(e.target.value)}
-                                      className="h-14 bg-white/5 border-white/5 pl-12 rounded-2xl text-xs font-bold"
-                                   />
-                                </div>
-                             </div>
-                             <div className="space-y-2">
-                                <Label className="text-[9px] font-black uppercase tracking-[0.2em] text-white/40 ml-1">STAKE (R$)</Label>
-                                <div className="relative">
-                                   <Wallet className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20" size={16} />
-                                   <Input 
-                                      type="number" 
-                                      placeholder="100.00" 
-                                      value={stake}
-                                      onChange={(e) => setStake(e.target.value)}
-                                      className="h-14 bg-white/5 border-white/5 pl-12 rounded-2xl text-xs font-bold text-primary"
-                                   />
-                                </div>
-                             </div>
-                          </div>
+                           <div className="hidden">
+                              {/* Campos ocultados pois não somos casa de aposta */}
+                           </div>          </div>
                        </div>
                     </div>
                  )}

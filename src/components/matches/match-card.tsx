@@ -148,15 +148,6 @@ export function MatchCard({ match, basePath = "/dashboard" }: MatchCardProps) {
         </div>
       </div>
 
-      {/* Odds row */}
-      {odds && (odds.home || odds.draw || odds.away) && (
-        <div className="grid grid-cols-3 gap-1.5 mb-3">
-          <OddPill label="1" value={odds.home} />
-          <OddPill label="X" value={odds.draw} />
-          <OddPill label="2" value={odds.away} />
-        </div>
-      )}
-
       {/* CTA */}
       <div className="text-center">
         <span
@@ -180,14 +171,3 @@ export function MatchCard({ match, basePath = "/dashboard" }: MatchCardProps) {
   );
 }
 
-function OddPill({ label, value }: { label: string; value?: number }) {
-  if (!value) return null;
-  return (
-    <div className="flex items-center justify-between bg-white/[0.02] border border-white/[0.04] rounded-md px-2.5 py-1.5 hover:border-primary/30 hover:bg-primary/5 transition-all">
-      <span className="text-[10px] text-[#5a5f6b] font-medium">{label}</span>
-      <span className="text-xs font-heading font-bold tabular-nums text-[#e0e0e0]">
-        {value.toFixed(2)}
-      </span>
-    </div>
-  );
-}
